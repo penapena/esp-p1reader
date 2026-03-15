@@ -1,0 +1,260 @@
+substitutions:
+  name: esp-p1reader
+  friendly_name: Electricity meter
+  device_password: !secret fallback_password
+  device_api_key: !secret encryption_key
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  name_add_mac_suffix: false
+  on_boot: 
+    priority: -10
+    then:
+      - switch.turn_off: p1_rts
+      - logger.log: "Waiting for API (Home Assistant) to connect..."
+      - wait_until:
+          api.connected:
+      - logger.log: "API connected!"
+      - delay: 5s
+      - switch.turn_on: p1_rts
+      - logger.log: "RTS High - Requesting P1 data"  
+          
+esp8266:
+  board: d1_mini
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  min_auth_mode: WPA2
+  power_save_mode: LIGHT
+  ap:
+    ssid: "${name}"
+    password: "${device_password}"
+
+captive_portal:
+
+logger:
+  level: WARN
+  baud_rate: 0
+
+api:
+  encryption:
+    key: "${device_api_key}"
+  reboot_timeout: 
+    minutes: 10
+
+ota:
+  platform: esphome
+  password: "${device_password}"
+
+button:
+  - platform: restart
+    name: "Restart esp-p1reader"
+    
+switch:
+  - platform: gpio
+    name: "RTS switch"
+    id: p1_rts
+    pin: D2
+    restore_mode: ALWAYS_OFF
+
+status_led:
+  pin:
+   number: D4
+   inverted: true
+
+uart:
+  - id: uart_bus
+    rx_pin: RX
+    baud_rate: 115200
+    rx_buffer_size: 4096
+
+dsmr:
+  id: dsmr_instance
+  uart_id: uart_bus
+  crc_check: true
+  max_telegram_length: 4096
+
+text_sensor:
+  - platform: dsmr
+    identification:
+      name: "Meter ID"
+                                                    
+  - platform: template
+    name: "DSMR Protocol Version"
+    update_interval: 360s
+    lambda: |-
+      return {"DSMR 5.0 (1s updates)"};
+    icon: "mdi:numeric"
+  
+  - platform: wifi_info
+    ip_address:
+      name: "esp-p1reader IP"
+
+sensor:
+  - platform: wifi_signal
+    name: "${name} WiFi Signal"
+    update_interval: 60s
+
+  - platform: uptime
+    name: "esp-p1reader uptime"
+    update_interval: 60s
+
+  - platform: template
+    name: "ESP Free Heap"
+    lambda: |-
+      return ESP.getFreeHeap();
+    unit_of_measurement: "bytes"
+    update_interval: 10s
+
+  - platform: template
+    name: "Main Fuse Phase 1"
+    id: main_fuse_l1
+    unit_of_measurement: "A"
+    state_class: measurement
+    lambda: |-
+      return 35.0;
+    update_interval: 60min
+
+  - platform: template
+    name: "Main Fuse Phase 2"
+    id: main_fuse_l2
+    unit_of_measurement: "A"
+    state_class: measurement
+    lambda: |-
+      return 35.0;
+    update_interval: 60min
+
+  - platform: template
+    name: "Main Fuse Phase 3"
+    id: main_fuse_l3
+    unit_of_measurement: "A"
+    state_class: measurement
+    lambda: |-
+      return 35.0;
+    update_interval: 60min
+    
+
+  - platform: dsmr
+    energy_delivered_lux:
+      name: "Cumulative Active Import"
+      filters: 
+        - delta: 0.001       
+    energy_returned_lux:
+      name: "Cumulative Active Export"
+      filters: 
+        - delta: 0.001
+
+    # Momentary Power
+    power_delivered:
+      name: "Momentary Active Import"
+      filters: 
+        - delta: 0.001    
+    power_returned:
+      name: "Momentary Active Export"
+      filters: 
+        - delta: 0.001  
+            
+    power_delivered_l1:
+      name: "Momentary Active Import Phase 1"
+      filters: 
+        - delta: 0.001 
+    power_returned_l1:
+      name: "Momentary Active Export Phase 1"
+      filters: 
+        - delta: 0.001
+    power_delivered_l2:
+      name: "Momentary Active Import Phase 2"
+      filters: 
+        - delta: 0.001
+    power_returned_l2:
+      name: "Momentary Active Export Phase 2"
+      filters: 
+        - delta: 0.001
+    power_delivered_l3:
+      name: "Momentary Active Import Phase 3"
+      filters: 
+        - delta: 0.001
+    power_returned_l3:
+      name: "Momentary Active Export Phase 3"
+      filters: 
+        - delta: 0.001
+
+    voltage_l1:
+      name: "Voltage Phase 1"
+      filters: 
+        - delta: 0.1
+        - throttle: 10s        
+    voltage_l2:
+      name: "Voltage Phase 2"
+      filters: 
+        - delta: 0.1
+        - throttle: 10s        
+    voltage_l3:
+      name: "Voltage Phase 3"
+      filters: 
+        - delta: 0.1
+        - throttle: 10s 
+    
+    current_l1:
+      name: "Current Phase 1"
+      filters: 
+        - delta: 0.01        
+    current_l2:
+      name: "Current Phase 2"
+      filters: 
+        - delta: 0.01      
+    current_l3:
+      name: "Current Phase 3"
+      filters: 
+        - delta: 0.01
+            
+    # Total Reactive Power
+    reactive_power_delivered:
+      name: "Momentary Reactive Import"
+      filters: 
+        - delta: 0.001
+    reactive_power_returned:
+      name: "Momentary Reactive Export"
+      filters: 
+        - delta: 0.001
+     
+    # Phase-specific Reactive Power
+    reactive_power_delivered_l1:
+      name: "Momentary Reactive Import Phase 1"
+      filters: 
+        - delta: 0.001
+    reactive_power_returned_l1:
+      name: "Momentary Reactive Export Phase 1"
+      filters: 
+        - delta: 0.001
+    reactive_power_delivered_l2:
+      name: "Momentary Reactive Import Phase 2"
+      filters: 
+        - delta: 0.001
+    reactive_power_returned_l2:
+      name: "Momentary Reactive Export Phase 2"
+      filters: 
+        - delta: 0.001
+    reactive_power_delivered_l3:
+      name: "Momentary Reactive Import Phase 3"
+      filters: 
+        - delta: 0.001
+    reactive_power_returned_l3:
+      name: "Momentary Reactive Export Phase 3"
+      filters: 
+        - delta: 0.001
+   
+    total_imported_energy:
+      name: "Reactive Energy Imported"
+      device_class: reactive_energy
+      state_class: total_increasing
+      filters: 
+        - delta: 0.001      
+    total_exported_energy:
+      name: "Reactive Energy Exported"
+      device_class: reactive_energy
+      state_class: total_increasing
+      filters: 
+        - delta: 0.001
